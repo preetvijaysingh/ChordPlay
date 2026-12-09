@@ -7824,17 +7824,29 @@ class PlaybackService : MediaLibraryService() {
             val ownApp = isOwnAppController(controller)
             val trustedExternal = !ownApp && isTrustedSystemOrAutoController(session, controller)
             if (!ownApp && !trustedExternal) {
-                if (isLegacyPlatformTransportController(controller)) {
-                    return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                        .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
-                        .setAvailableSessionCommands(SessionCommands.EMPTY)
-                        .build()
+                /*
+                 * Transport only, never reject. Rejecting here silently broke
+                 * every outside control surface: launcher media widgets,
+                 * Dynamic Island / overlay apps reached through notification
+                 * access, and on One UI the quick-panel player, whose
+                 * play/pause arrives as a media-button event and was dropped
+                 * on the single tap (only the double-tap "next" got through).
+                 * Play/pause/skip/seek is what every one of these needs and
+                 * all any music app exposes to them; custom commands stay
+                 * locked (empty session commands, and onCustomCommand still
+                 * re-checks trust) and library browsing keeps its own checks.
+                 */
+                if (!isLegacyPlatformTransportController(controller)) {
+                    TrackLog.i(
+                        "BitChord",
+                        "Untrusted MediaSession controller limited to transport: " +
+                            "pkg=${controller.packageName} uid=${controller.uid}",
+                    )
                 }
-                TrackLog.w(
-                    "BitChord",
-                    "Rejected untrusted MediaSession controller: pkg=${controller.packageName} uid=${controller.uid}",
-                )
-                return MediaSession.ConnectionResult.reject()
+                return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                    .setAvailablePlayerCommands(MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS)
+                    .setAvailableSessionCommands(SessionCommands.EMPTY)
+                    .build()
             }
 
             val commandsBuilder = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
